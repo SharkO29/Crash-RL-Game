@@ -1,0 +1,828 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>CrashRL — RL Crash Game</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#0d0f14;--bg2:#161a22;--bg3:#1e2330;--bg4:#252c3a;
+  --acc:#00e5a0;--acc2:#00b87c;--red:#ff4560;--amb:#f5a623;
+  --t1:#e8eaf0;--t2:#8a8fa8;--t3:#4a5068;
+  --mono:'Space Mono',monospace;--sans:'DM Sans',sans-serif;
+  --rad:10px;
+}
+html,body{height:100%;overflow:hidden}
+body{background:var(--bg);color:var(--t1);font-family:var(--sans);font-size:14px}
+
+/* ── LAYOUT ── */
+.app{display:grid;grid-template-rows:52px 1fr;height:100vh}
+.topbar{background:var(--bg2);border-bottom:1px solid rgba(255,255,255,0.07);display:flex;align-items:center;padding:0 20px;gap:14px;flex-shrink:0}
+.logo{font-family:var(--mono);font-size:16px;font-weight:700;color:var(--acc);letter-spacing:-0.5px;white-space:nowrap}
+.logo span{color:var(--t1)}
+.tabs{display:flex;gap:3px}
+.tab{padding:6px 14px;border-radius:7px;cursor:pointer;font-size:13px;color:var(--t2);border:none;background:none;font-family:var(--sans);transition:all 0.15s}
+.tab.on{background:var(--bg3);color:var(--t1);font-weight:500}
+.bal{margin-left:auto;display:flex;align-items:center;gap:10px}
+.bal-lbl{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.1em}
+.bal-val{font-family:var(--mono);font-size:17px;font-weight:700;color:var(--acc)}
+.pages{height:100%;overflow:hidden}
+.page{display:none;height:100%}
+.page.on{display:grid}
+
+/* ── GAME PAGE ── */
+#pg-game{grid-template-columns:1fr 290px;grid-template-rows:1fr 160px}
+
+.canvas-wrap{
+  grid-row:1;grid-column:1;
+  position:relative;background:var(--bg2);
+  border-right:1px solid rgba(255,255,255,0.06);
+  border-bottom:1px solid rgba(255,255,255,0.06);
+  overflow:hidden;
+}
+#gc{display:block;width:100%;height:100%}
+
+.mult-over{
+  position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);
+  text-align:center;pointer-events:none;
+}
+.mnum{font-family:var(--mono);font-size:72px;font-weight:700;line-height:1;transition:color .2s}
+.mnum.wait{color:var(--t3)}
+.mnum.go{color:var(--acc);text-shadow:0 0 60px rgba(0,229,160,.25)}
+.mnum.crash{color:var(--red);text-shadow:0 0 60px rgba(255,69,96,.25)}
+.msub{font-size:11px;letter-spacing:.18em;color:var(--t2);margin-top:6px;text-transform:uppercase}
+
+/* countdown ring */
+.cring{position:absolute;top:16px;left:16px;width:44px;height:44px;display:none}
+.cring.show{display:block}
+.cring svg{transform:rotate(-90deg)}
+.cring-text{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:13px;font-weight:700;color:var(--amb)}
+
+/* side panel */
+.side{grid-row:1/3;grid-column:2;background:var(--bg2);border-left:1px solid rgba(255,255,255,0.06);display:flex;flex-direction:column;overflow:hidden}
+.ptitle{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--t3);padding:10px 14px 6px}
+
+.bet-zone{padding:0 14px 12px;border-bottom:1px solid rgba(255,255,255,0.06)}
+.chips{display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px}
+.chip{background:var(--bg3);border:1px solid rgba(255,255,255,0.08);border-radius:5px;color:var(--t2);font-size:11px;font-family:var(--mono);padding:4px 9px;cursor:pointer;transition:all .12s;user-select:none}
+.chip:hover{border-color:var(--acc);color:var(--acc)}
+.finp{width:100%;background:var(--bg3);border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:var(--t1);font-family:var(--mono);font-size:13px;padding:9px 11px;outline:none;margin-bottom:7px;transition:border .15s}
+.finp:focus{border-color:var(--acc)}
+.btn{width:100%;padding:12px;border:none;border-radius:8px;font-size:13px;font-family:var(--mono);font-weight:700;cursor:pointer;transition:all .15s;letter-spacing:.04em;margin-bottom:5px}
+.btn-bet{background:var(--acc);color:#000}
+.btn-bet:hover{background:var(--acc2);transform:translateY(-1px)}
+.btn-bet:disabled{opacity:.35;cursor:not-allowed;transform:none}
+.btn-co{background:var(--red);color:#fff;display:none;animation:pulse 1.1s infinite}
+.btn-co.show{display:block}
+.btn-bet.hide{display:none}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(255,69,96,.4)}50%{box-shadow:0 0 0 7px rgba(255,69,96,0)}}
+
+.srow{display:flex;justify-content:space-between;padding:5px 14px;font-size:12px;color:var(--t2);border-bottom:1px solid rgba(255,255,255,0.04)}
+.srow span:last-child{font-family:var(--mono);color:var(--t1)}
+.srow .pos{color:var(--acc)}
+.srow .neg{color:var(--red)}
+
+.hist-scroll{flex:1;overflow-y:auto;padding:0 14px}
+.hist-item{display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid rgba(255,255,255,0.04);font-size:12px;animation:fi .2s ease}
+@keyframes fi{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.hm{font-family:var(--mono);font-weight:700;padding:2px 8px;border-radius:4px;font-size:11px}
+.hm.hi{background:rgba(0,229,160,.15);color:var(--acc)}
+.hm.md{background:rgba(245,166,35,.15);color:var(--amb)}
+.hm.lo{background:rgba(255,69,96,.15);color:var(--red)}
+
+/* players strip */
+.players-strip{grid-row:2;grid-column:1;background:var(--bg2);border-top:1px solid rgba(255,255,255,0.06);display:flex;align-items:center;gap:8px;padding:0 14px;overflow-x:auto}
+.pp{display:flex;align-items:center;gap:7px;background:var(--bg3);border-radius:8px;padding:7px 11px;min-width:148px;flex-shrink:0;border:1px solid rgba(255,255,255,0.04)}
+.av{width:26px;height:26px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:700;flex-shrink:0}
+.pname{font-size:12px;flex:1;color:var(--t1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pbet{font-family:var(--mono);font-size:11px;color:var(--t2)}
+.pst{font-family:var(--mono);font-size:11px;font-weight:700}
+.pst.w{color:var(--acc)}.pst.l{color:var(--red)}.pst.p{color:var(--amb)}
+
+/* ── AGENT PAGE ── */
+#pg-agent{grid-template-columns:260px 1fr;height:100%;overflow:hidden}
+.ag-ctrl{background:var(--bg2);border-right:1px solid rgba(255,255,255,0.06);padding:14px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.sec{font-size:10px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;color:var(--t3);margin-bottom:2px}
+.param{margin-bottom:2px}
+.plbl{font-size:12px;color:var(--t2);display:flex;justify-content:space-between;margin-bottom:4px}
+.pv{color:var(--acc);font-family:var(--mono)}
+input[type=range]{width:100%;accent-color:var(--acc);cursor:pointer;height:3px}
+.tgl-wrap{display:flex;align-items:center;gap:9px;cursor:pointer;user-select:none}
+.tgl{width:38px;height:21px;background:var(--bg4);border:1px solid var(--t3);border-radius:11px;position:relative;transition:all .2s;flex-shrink:0}
+.tgl.on{background:var(--acc2);border-color:var(--acc)}
+.tgl::after{content:'';position:absolute;width:15px;height:15px;background:var(--t3);border-radius:50%;top:2px;left:2px;transition:all .2s}
+.tgl.on::after{left:19px;background:#000}
+.tgl-lbl{font-size:12px;color:var(--t2)}
+.bsm{width:100%;padding:9px;background:transparent;border:1px solid rgba(255,255,255,0.1);border-radius:7px;color:var(--t2);font-size:12px;cursor:pointer;transition:all .15s;font-family:var(--sans)}
+.bsm:hover{border-color:var(--acc);color:var(--acc)}
+.ag-log{background:var(--bg3);border-radius:8px;padding:8px;max-height:150px;overflow-y:auto;flex:1}
+.le{font-family:var(--mono);font-size:11px;color:var(--t2);padding:2px 0;border-bottom:1px solid rgba(255,255,255,0.04)}
+.le.w{color:var(--acc)}.le.l{color:var(--red)}
+
+.ag-main{display:grid;grid-template-rows:auto 1fr;overflow:hidden}
+.kpi-row{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:14px;border-bottom:1px solid rgba(255,255,255,0.06)}
+.kpi{background:var(--bg3);border-radius:8px;padding:10px;text-align:center}
+.kv{font-family:var(--mono);font-size:22px;font-weight:700;color:var(--acc)}
+.kl{font-size:10px;color:var(--t3);text-transform:uppercase;letter-spacing:.08em;margin-top:3px}
+.ag-lower{display:grid;grid-template-columns:1fr 1fr;height:100%;overflow:hidden}
+.qtab-panel{padding:14px;overflow-y:auto;border-right:1px solid rgba(255,255,255,0.06)}
+.qr{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px solid rgba(255,255,255,0.04);gap:6px}
+.qr:last-child{border:none}
+.qs{font-family:var(--mono);font-size:11px;color:var(--t2);flex:1}
+.qval{font-family:var(--mono);font-size:11px;padding:2px 7px;border-radius:4px}
+.qval.best{background:rgba(0,229,160,.15);color:var(--acc)}
+.qval.bad{color:var(--t3)}
+.abadge{font-size:10px;font-weight:700;padding:2px 8px;border-radius:4px;text-transform:uppercase;white-space:nowrap}
+.abadge.hold{background:rgba(245,166,35,.15);color:var(--amb)}
+.abadge.cash{background:rgba(0,229,160,.15);color:var(--acc)}
+.chart-p{padding:14px;overflow:hidden}
+#rwdC{display:block}
+
+/* ── ABOUT PAGE ── */
+#pg-about{display:block!important;overflow-y:auto;padding:24px}
+.ab-inner{max-width:680px;margin:0 auto}
+.ab-h{font-family:var(--mono);font-size:20px;font-weight:700;margin-bottom:4px}
+.ab-sub{font-size:13px;color:var(--t2);margin-bottom:20px}
+.ab-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:20px}
+.ab-card{background:var(--bg2);border:1px solid rgba(255,255,255,0.07);border-radius:var(--rad);padding:16px}
+.ab-card h3{font-size:13px;font-weight:600;color:var(--acc);margin-bottom:8px}
+.ab-card p{font-size:12px;color:var(--t2);line-height:1.75}
+.formula{background:var(--bg3);border-left:2px solid var(--acc);padding:9px 12px;border-radius:0 6px 6px 0;font-family:var(--mono);font-size:12px;color:var(--t1);margin:8px 0;word-break:break-all}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{background:var(--bg2);border:1px solid rgba(255,255,255,0.08);border-radius:20px;padding:4px 12px;font-size:11px;font-family:var(--mono);color:var(--t2)}
+
+/* ── TOAST ── */
+#toast{
+  position:absolute;bottom:24px;left:50%;transform:translateX(-50%) translateY(10px);
+  padding:10px 20px;border-radius:8px;font-size:13px;font-weight:500;
+  z-index:999;opacity:0;transition:all .3s;pointer-events:none;white-space:nowrap;
+  font-family:var(--sans);
+}
+#toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* scrollbars */
+::-webkit-scrollbar{width:4px;height:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--bg4);border-radius:2px}
+
+@media(max-width:700px){
+  .mnum{font-size:44px}
+  #pg-game{grid-template-columns:1fr;grid-template-rows:280px 1fr 120px}
+  .side{grid-row:2;grid-column:1;border-left:none;border-top:1px solid rgba(255,255,255,.06);flex-direction:row;overflow-x:auto}
+  #pg-agent{grid-template-columns:1fr;grid-template-rows:auto 1fr}
+  .ag-lower{grid-template-columns:1fr}
+  .kpi-row{grid-template-columns:repeat(2,1fr)}
+}
+</style>
+</head>
+<body>
+<div class="app" id="app">
+<div class="topbar">
+  <div class="logo">◈ Crash<span>RL</span></div>
+  <div class="tabs">
+    <button class="tab on" onclick="showPg('game',this)">Game</button>
+    <button class="tab" onclick="showPg('agent',this)">RL Agent</button>
+    <button class="tab" onclick="showPg('about',this)">About</button>
+  </div>
+  <div class="bal">
+    <span class="bal-lbl">Balance</span>
+    <span class="bal-val" id="balVal">$1,000.00</span>
+  </div>
+</div>
+
+<div class="pages">
+
+<!-- ═══ GAME PAGE ═══ -->
+<div id="pg-game" class="page on">
+  <div class="canvas-wrap">
+    <canvas id="gc"></canvas>
+    <div class="mult-over">
+      <div class="mnum wait" id="mnum">1.00x</div>
+      <div class="msub" id="msub">Starting soon…</div>
+    </div>
+    <div class="cring" id="cring">
+      <svg width="44" height="44" viewBox="0 0 44 44">
+        <circle cx="22" cy="22" r="18" fill="none" stroke="rgba(255,255,255,0.08)" stroke-width="3"/>
+        <circle id="cringArc" cx="22" cy="22" r="18" fill="none" stroke="#f5a623" stroke-width="3"
+          stroke-dasharray="113" stroke-dashoffset="0" stroke-linecap="round"/>
+      </svg>
+      <div class="cring-text" id="cringTxt">2</div>
+    </div>
+  </div>
+
+  <div class="side">
+    <div class="ptitle">Place Bet</div>
+    <div class="bet-zone">
+      <div class="chips">
+        <span class="chip" onclick="setB(5)">$5</span>
+        <span class="chip" onclick="setB(10)">$10</span>
+        <span class="chip" onclick="setB(25)">$25</span>
+        <span class="chip" onclick="setB(50)">$50</span>
+        <span class="chip" onclick="hB()">½</span>
+        <span class="chip" onclick="dB()">2×</span>
+      </div>
+      <input class="finp" type="number" id="betInp" value="10" min="1" max="500" placeholder="Bet amount ($)"/>
+      <input class="finp" type="number" id="coInp" value="2.00" step="0.01" min="1.01" placeholder="Auto cash-out (0 = manual)"/>
+      <button class="btn btn-bet" id="btnBet" onclick="placeBet()">Place Bet</button>
+      <button class="btn btn-co" id="btnCo" onclick="cashOut()">Cash Out Now!</button>
+    </div>
+    <div class="srow"><span>Profit if cashed now</span><span id="profNow">—</span></div>
+    <div class="srow"><span>Session P&amp;L</span><span id="pnlV">$0.00</span></div>
+    <div class="srow"><span>Rounds played</span><span id="rndsV">0</span></div>
+    <div class="ptitle" style="margin-top:4px">Round history</div>
+    <div class="hist-scroll" id="histArea">
+      <div style="color:var(--t3);font-size:12px;padding:12px 0;text-align:center">Awaiting first round…</div>
+    </div>
+  </div>
+
+  <div class="players-strip" id="botStrip"></div>
+</div>
+
+<!-- ═══ AGENT PAGE ═══ -->
+<div id="pg-agent" class="page">
+  <div class="ag-ctrl">
+    <div>
+      <div class="sec">Hyperparameters</div>
+      <div class="param">
+        <div class="plbl">Learning rate (α) <span class="pv" id="lrD">0.10</span></div>
+        <input type="range" min="0.01" max="0.50" step="0.01" value="0.10" oninput="sP('lr',this.value)">
+      </div>
+      <div class="param">
+        <div class="plbl">Discount factor (γ) <span class="pv" id="gmD">0.95</span></div>
+        <input type="range" min="0.50" max="0.99" step="0.01" value="0.95" oninput="sP('gm',this.value)">
+      </div>
+      <div class="param">
+        <div class="plbl">Exploration (ε) <span class="pv" id="epD">0.30</span></div>
+        <input type="range" id="epSlider" min="0.01" max="1.00" step="0.01" value="0.30" oninput="sP('ep',this.value)">
+      </div>
+      <div class="param">
+        <div class="plbl">Bet per round ($) <span class="pv" id="abD">10</span></div>
+        <input type="range" min="1" max="50" step="1" value="10" oninput="sP('ab',this.value)">
+      </div>
+    </div>
+    <div class="tgl-wrap" onclick="toggleAgt()">
+      <div class="tgl" id="agTgl"></div>
+      <span class="tgl-lbl">Enable auto-play</span>
+    </div>
+    <button class="bsm" onclick="resetAgt()">Reset agent &amp; Q-table</button>
+    <div>
+      <div class="sec">Agent episode log</div>
+      <div class="ag-log" id="agLog">
+        <div class="le" style="color:var(--t3)">No episodes yet…</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ag-main">
+    <div class="kpi-row">
+      <div class="kpi"><div class="kv" id="kEp">0</div><div class="kl">Episodes</div></div>
+      <div class="kpi"><div class="kv" id="kWr">—</div><div class="kl">Win rate</div></div>
+      <div class="kpi"><div class="kv" id="kAc">—</div><div class="kl">Avg cash-out</div></div>
+      <div class="kpi"><div class="kv" id="kRw">$0</div><div class="kl">Total reward</div></div>
+    </div>
+    <div class="ag-lower">
+      <div class="qtab-panel">
+        <div class="sec" style="margin-bottom:10px">Q-table — learned policy</div>
+        <div id="qTab"></div>
+        <div style="margin-top:14px;padding:10px;background:var(--bg3);border-radius:8px">
+          <div class="sec" style="margin-bottom:6px">How to read this</div>
+          <div style="font-size:11px;color:var(--t2);line-height:1.7">
+            Each row is a multiplier state. H = Q-value for HOLD, C = Q-value for CASH-OUT.
+            The highlighted value is the agent's current best action for that state.
+            Watch it shift as the agent learns.
+          </div>
+        </div>
+      </div>
+      <div class="chart-p">
+        <div class="sec" style="margin-bottom:10px">Cumulative reward over episodes</div>
+        <canvas id="rwdC"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═══ ABOUT PAGE ═══ -->
+<div id="pg-about" class="page">
+  <div class="ab-inner">
+    <div class="ab-h">CrashRL — Final Year CS Project</div>
+    <div class="ab-sub">Reinforcement Learning applied to stochastic game environments</div>
+    <div class="ab-grid">
+      <div class="ab-card">
+        <h3>Game mechanics</h3>
+        <p>A multiplier starts at 1.00× and grows exponentially each tick. At a randomly determined point it "crashes". Players must cash out before the crash to profit. The crash point follows a Pareto distribution with a 4% house edge: P(crash &gt; x) ≈ 0.96/x.</p>
+      </div>
+      <div class="ab-card">
+        <h3>Q-Learning agent</h3>
+        <p>Tabular Q-Learning with 5 discrete multiplier states. Two actions: HOLD or CASH-OUT. Rewards are +profit on cash-out, −bet on crash. Updated via the Bellman equation every game tick.</p>
+        <div class="formula">Q(s,a) ← Q(s,a) + α[r + γ·max Q(s′,a′) − Q(s,a)]</div>
+      </div>
+      <div class="ab-card">
+        <h3>State discretisation</h3>
+        <p>The continuous multiplier is discretised into 5 buckets: 1.0–1.5, 1.5–2.0, 2.0–3.0, 3.0–5.0, and 5.0+. This reduces the infinite state space to a tractable 5×2 Q-table while capturing meaningful risk thresholds.</p>
+      </div>
+      <div class="ab-card">
+        <h3>Exploration vs exploitation</h3>
+        <p>An ε-greedy policy balances exploration (random action) and exploitation (best known Q-value). ε decays by ×0.998 each episode — gradually shifting the agent from exploration to exploitation as the Q-table converges.</p>
+      </div>
+    </div>
+    <div class="tags">
+      <span class="tag">Vanilla JS</span>
+      <span class="tag">HTML5 Canvas</span>
+      <span class="tag">Q-Learning</span>
+      <span class="tag">ε-greedy policy</span>
+      <span class="tag">Bellman equation</span>
+      <span class="tag">MDP</span>
+      <span class="tag">Tabular RL</span>
+      <span class="tag">Stochastic games</span>
+    </div>
+  </div>
+</div>
+
+</div><!-- /pages -->
+</div><!-- /app -->
+
+<div id="toast"></div>
+
+<script>
+/* ───────────────────────────────────────
+   NAVIGATION
+─────────────────────────────────────── */
+function showPg(p, btn) {
+  document.querySelectorAll('.page').forEach(e => { e.style.display='none'; e.classList.remove('on'); });
+  document.querySelectorAll('.tab').forEach(e => e.classList.remove('on'));
+  const pg = document.getElementById('pg-'+p);
+  pg.style.display = p==='about' ? 'block' : 'grid';
+  pg.classList.add('on');
+  btn.classList.add('on');
+  if (p==='agent') renderAgent();
+}
+// init display
+document.querySelectorAll('.page').forEach(e => e.style.display='none');
+document.getElementById('pg-game').style.display = 'grid';
+
+/* ───────────────────────────────────────
+   CANVAS
+─────────────────────────────────────── */
+const gc = document.getElementById('gc');
+const ctx = gc.getContext('2d');
+let pts = [];
+
+function resizeGc() {
+  const wrap = gc.parentElement;
+  gc.width = wrap.clientWidth * devicePixelRatio;
+  gc.height = wrap.clientHeight * devicePixelRatio;
+  gc._w = wrap.clientWidth;
+  gc._h = wrap.clientHeight;
+  ctx.scale(devicePixelRatio, devicePixelRatio);
+}
+window.addEventListener('resize', () => { resizeGc(); drawCanvas(false); });
+setTimeout(resizeGc, 50);
+
+function drawCanvas(crashed) {
+  const W = gc._w || 600, H = gc._h || 300;
+  ctx.clearRect(0, 0, W, H);
+
+  // grid
+  ctx.strokeStyle = 'rgba(255,255,255,0.035)';
+  ctx.lineWidth = 1;
+  for (let i=1;i<5;i++) { ctx.beginPath(); ctx.moveTo(0,(H/5)*i); ctx.lineTo(W,(H/5)*i); ctx.stroke(); }
+
+  if (pts.length < 2) return;
+
+  const pad = 40, maxM = Math.max(mult*1.4, 3);
+  const nx = i => pad + (i/Math.max(pts.length-1,1))*(W-pad*2);
+  const ny = m => H-pad - ((m-1)/(maxM-1))*(H-pad*2);
+  const col = crashed ? '#ff4560' : '#00e5a0';
+
+  // fill
+  ctx.beginPath();
+  ctx.moveTo(nx(0), H-pad);
+  pts.forEach((m,i) => ctx.lineTo(nx(i), ny(m)));
+  ctx.lineTo(nx(pts.length-1), H-pad);
+  ctx.closePath();
+  ctx.fillStyle = crashed ? 'rgba(255,69,96,0.10)' : 'rgba(0,229,160,0.09)';
+  ctx.fill();
+
+  // line
+  ctx.beginPath();
+  ctx.strokeStyle = col; ctx.lineWidth = 2.5; ctx.lineJoin = 'round';
+  pts.forEach((m,i) => { if(i===0) ctx.moveTo(nx(i),ny(m)); else ctx.lineTo(nx(i),ny(m)); });
+  ctx.stroke();
+
+  // dot
+  const lx = nx(pts.length-1), ly = ny(pts[pts.length-1]);
+  ctx.beginPath(); ctx.arc(lx,ly,5,0,Math.PI*2); ctx.fillStyle=col; ctx.fill();
+  if (!crashed) {
+    ctx.beginPath(); ctx.arc(lx,ly,11,0,Math.PI*2);
+    ctx.strokeStyle=col+'44'; ctx.lineWidth=2; ctx.stroke();
+  }
+
+  // live profit label
+  if (betOn && !pCashed && !crashed) {
+    const profit = playerBet*(mult-1);
+    ctx.fillStyle = profit>0 ? '#00e5a0' : '#ff4560';
+    ctx.font = 'bold 12px "Space Mono"';
+    const label = (profit>=0?'+':'')+'$'+profit.toFixed(2);
+    ctx.fillText(label, Math.min(lx+10, W-70), Math.max(30, ly-14));
+  }
+}
+
+/* ───────────────────────────────────────
+   GAME ENGINE
+─────────────────────────────────────── */
+let balance=1000, pnl=0, rnd=0;
+let mult=1, crashAt=1, phase='wait'; // wait | countdown | run | crash
+let betOn=false, playerBet=0, autoCo=2.0, pCashed=false;
+let mainLoop=null;
+let histData=[];
+
+function genCrash() {
+  if (Math.random()<0.04) return 1.00;
+  return Math.max(1.01, parseFloat((0.99/Math.random()).toFixed(2)));
+}
+
+// Countdown
+let cdVal=2;
+function startRound() {
+  phase='wait'; mult=1; pCashed=false; pts=[]; rnd++;
+  crashAt=genCrash();
+  spawnBots();
+  if (agt.on) agt.startEp();
+  set('mnum','1.00x'); dn('mnum','wait');
+  set('msub','Next round starting…');
+  el('btnBet').disabled=false;
+  // Countdown ring
+  cdVal=2;
+  const ring=el('cring'), arc=el('cringArc'), ctxt=el('cringTxt');
+  ring.classList.add('show');
+  const circ=2*Math.PI*18; // ~113
+  arc.style.strokeDashoffset='0';
+  ctxt.textContent='2';
+  let elapsed=0;
+  const CDms=2000;
+  const cdTick=setInterval(()=>{
+    elapsed+=50;
+    const prog=elapsed/CDms;
+    arc.style.strokeDashoffset=(prog*circ).toFixed(1);
+    ctxt.textContent=Math.max(0,Math.ceil((CDms-elapsed)/1000));
+    if(elapsed>=CDms){ clearInterval(cdTick); ring.classList.remove('show'); launchRound(); }
+  },50);
+}
+
+function launchRound() {
+  phase='run'; dn('mnum','go'); set('msub','LIVE');
+  mainLoop=setInterval(gameTick,50);
+}
+
+let tickCount=0;
+function gameTick() {
+  if(phase!=='run') return;
+  tickCount++;
+  mult=Math.round((mult + mult*0.005 + 0.003)*100)/100;
+  pts.push(mult);
+  if(pts.length>300) pts=pts.slice(-300);
+
+  el('mnum').textContent=mult.toFixed(2)+'x';
+  if(betOn&&!pCashed) el('profNow').textContent='+$'+(playerBet*(mult-1)).toFixed(2);
+  if(betOn&&!pCashed&&autoCo>1&&mult>=autoCo) cashOut();
+
+  // agent tick
+  if(agt.on&&agt.hasBet&&!agt.done){
+    const d=agt.tick(mult);
+    if(d==='cash'){ balance+=agt.betAmt*mult; updateBal(); }
+  }
+
+  processBots();
+  drawCanvas(false);
+
+  if(mult>=crashAt){ clearInterval(mainLoop); doCrash(); }
+}
+
+function doCrash() {
+  phase='crash';
+  el('mnum').textContent=crashAt.toFixed(2)+'x'; dn('mnum','crash');
+  set('msub','CRASHED');
+  if(betOn&&!pCashed){
+    balance-=playerBet; pnl-=playerBet; betOn=false;
+    toast('Crashed at '+crashAt.toFixed(2)+'x — Lost $'+playerBet,'red');
+  }
+  el('btnCo').className='btn btn-co';
+  el('btnBet').className='btn btn-bet';
+  el('profNow').textContent='—';
+  if(agt.on&&agt.hasBet){ agt.endEp(crashAt,agt.done,agt.cashMult); updateBal(); }
+  finalizeBots();
+  addHist(crashAt);
+  updateBal(); updatePnl();
+  drawCanvas(true);
+  setTimeout(startRound,3000);
+}
+
+function placeBet() {
+  if(phase!=='wait'&&phase!=='countdown'||betOn) return;
+  const a=parseFloat(el('betInp').value);
+  if(!a||a<1){toast('Enter a valid bet','red');return;}
+  if(a>balance){toast('Not enough balance','red');return;}
+  autoCo=parseFloat(el('coInp').value)||0;
+  playerBet=a; betOn=true; pCashed=false;
+  el('btnBet').className='btn btn-bet hide';
+  el('btnCo').className='btn btn-co show';
+  toast('Bet placed: $'+a,'green');
+}
+
+function cashOut() {
+  if(!betOn||pCashed||phase!=='run') return;
+  pCashed=true;
+  const win=playerBet*(mult-1);
+  balance+=win; pnl+=win; betOn=false;
+  el('btnCo').className='btn btn-co';
+  el('btnBet').className='btn btn-bet';
+  toast('Cashed out at '+mult.toFixed(2)+'x  +$'+win.toFixed(2),'green');
+  updateBal(); updatePnl();
+}
+
+function setB(v){el('betInp').value=v}
+function hB(){el('betInp').value=Math.max(1,Math.floor((parseFloat(el('betInp').value)||10)/2))}
+function dB(){el('betInp').value=Math.min(balance,(parseFloat(el('betInp').value)||10)*2)}
+function updateBal(){el('balVal').textContent='$'+balance.toFixed(2)}
+function updatePnl(){
+  const e=el('pnlV');
+  e.textContent=(pnl>=0?'+':'')+('$'+pnl.toFixed(2));
+  e.className=pnl>0?'pos':pnl<0?'neg':'';
+  el('rndsV').textContent=rnd;
+}
+
+function addHist(m) {
+  const area=el('histArea');
+  const ph=area.querySelector('div[style]');
+  if(ph) ph.remove();
+  const d=document.createElement('div'); d.className='hist-item';
+  const cls=m>=3?'hi':m>=1.5?'md':'lo';
+  d.innerHTML='<span style="color:var(--t3);font-size:11px">Round #'+rnd+'</span>'+
+    '<span class="hm '+cls+'">'+m.toFixed(2)+'x</span>';
+  area.insertBefore(d,area.firstChild);
+  if(area.children.length>25) area.removeChild(area.lastChild);
+}
+
+/* ───────────────────────────────────────
+   BOT PLAYERS
+─────────────────────────────────────── */
+const BNAMES=['Satoshi_W','Moon_x7','xRocket','CryptoK','ghost99','lucky_8','ApolloB','AceHigh'];
+const BCOLS=['#00e5a0','#f5a623','#7c6aff','#ff6b9d','#00bcd4','#ff9f43','#a8e063','#e056fd'];
+let bots=[];
+
+function spawnBots() {
+  bots=[];
+  const n=2+Math.floor(Math.random()*5);
+  for(let i=0;i<n;i++){
+    bots.push({
+      name:BNAMES[Math.floor(Math.random()*BNAMES.length)],
+      bet:[5,10,15,20,25,50][Math.floor(Math.random()*6)],
+      target:1.15+Math.random()*6,
+      color:BCOLS[i%BCOLS.length],
+      done:false,lost:false,cashMult:null
+    });
+  }
+  renderBots();
+}
+function processBots(){
+  bots.forEach(b=>{if(!b.done&&!b.lost&&mult>=b.target){b.done=true;b.cashMult=mult;}});
+  renderBots();
+}
+function finalizeBots(){bots.forEach(b=>{if(!b.done)b.lost=true;});renderBots();}
+function renderBots(){
+  const s=el('botStrip'); s.innerHTML='';
+  bots.forEach(b=>{
+    let st,sc;
+    if(b.done){st='+$'+(b.bet*(b.cashMult-1)).toFixed(0);sc='w';}
+    else if(b.lost){st='-$'+b.bet;sc='l';}
+    else{st=mult.toFixed(2)+'x';sc='p';}
+    const d=document.createElement('div'); d.className='pp';
+    d.innerHTML='<div class="av" style="background:'+b.color+'22;color:'+b.color+'">'+b.name[0].toUpperCase()+'</div>'+
+      '<div class="pname">'+b.name+'</div>'+
+      '<div class="pbet">$'+b.bet+'</div>'+
+      '<div class="pst '+sc+'">'+st+'</div>';
+    s.appendChild(d);
+  });
+}
+
+/* ───────────────────────────────────────
+   Q-LEARNING AGENT
+─────────────────────────────────────── */
+const BUCKETS=[
+  {l:'1.00–1.50',mn:1.00,mx:1.50},
+  {l:'1.50–2.00',mn:1.50,mx:2.00},
+  {l:'2.00–3.00',mn:2.00,mx:3.00},
+  {l:'3.00–5.00',mn:3.00,mx:5.00},
+  {l:'5.00+',    mn:5.00,mx:Infinity}
+];
+
+const agt = {
+  on:false, lr:0.10, gm:0.95, ep:0.30, betAmt:10,
+  Q:{}, episodes:0, wins:0, totalR:0,
+  cashHist:[], rwHist:[],
+  hasBet:false, done:false, cashMult:null,
+  ls:null, la:null,
+
+  init() { BUCKETS.forEach(b=>{ this.Q[b.l]=[0,0]; }); },
+
+  getState(m) {
+    for(const b of BUCKETS){ if(m>=b.mn&&m<b.mx) return b.l; }
+    return BUCKETS[4].l;
+  },
+
+  act(s) {
+    if(Math.random()<this.ep) return Math.random()<0.5?0:1;
+    return this.Q[s][0]>=this.Q[s][1]?0:1;
+  },
+
+  update(s,a,r,ns,terminal) {
+    const cur=this.Q[s][a];
+    const tgt=terminal?r:r+this.gm*Math.max(...this.Q[ns]);
+    this.Q[s][a]+=this.lr*(tgt-cur);
+  },
+
+  tick(m) {
+    if(!this.hasBet||this.done) return null;
+    const s=this.getState(m), a=this.act(s);
+    if(this.ls!==null) this.update(this.ls,this.la,0,s,false);
+    this.ls=s; this.la=a;
+    if(a===1){ this.done=true; this.cashMult=m; return 'cash'; }
+    return 'hold';
+  },
+
+  endEp(cp,cashed,cm) {
+    if(!this.hasBet) return;
+    const r=cashed&&cm ? this.betAmt*(cm-1) : -this.betAmt;
+    if(this.ls!==null) this.update(this.ls,this.la,r,this.ls,true);
+    if(cashed){ this.wins++; this.cashHist.push(cm); }
+    else { balance-=this.betAmt; } // deduct cost if lost
+    this.totalR+=r;
+    this.rwHist.push(this.totalR);
+    this.episodes++;
+    this.ep=Math.max(0.05,this.ep*0.998);
+    logEp(cashed,cm,r);
+    renderAgent();
+    this.hasBet=false; this.done=false; this.cashMult=null; this.ls=null; this.la=null;
+  },
+
+  startEp() {
+    this.hasBet=true; this.done=false;
+    this.cashMult=null; this.ls=null; this.la=null;
+    balance-=this.betAmt; // deduct bet upfront
+    updateBal();
+  }
+};
+agt.init();
+
+function logEp(won,cm,r) {
+  const box=el('agLog');
+  if(box.children.length===1&&box.children[0].style.color) box.innerHTML='';
+  const d=document.createElement('div');
+  d.className='le '+(won?'w':'l');
+  d.textContent=(won
+    ? 'WIN  +$'+r.toFixed(2)+' @ '+cm.toFixed(2)+'x'
+    : 'LOSS −$'+Math.abs(r).toFixed(2)+' | crashed'
+  )+' | ε='+agt.ep.toFixed(3);
+  box.insertBefore(d,box.firstChild);
+  if(box.children.length>40) box.removeChild(box.lastChild);
+}
+
+function renderAgent() {
+  el('kEp').textContent=agt.episodes;
+  el('kWr').textContent=agt.episodes>0?(agt.wins/agt.episodes*100).toFixed(1)+'%':'—';
+  el('kAc').textContent=agt.cashHist.length>0
+    ?(agt.cashHist.reduce((a,b)=>a+b,0)/agt.cashHist.length).toFixed(2)+'x':'—';
+  el('kRw').textContent=(agt.totalR>=0?'+':'')+('$'+agt.totalR.toFixed(0));
+  el('kRw').style.color=agt.totalR>=0?'var(--acc)':'var(--red)';
+  el('epD').textContent=agt.ep.toFixed(2);
+  el('epSlider').value=agt.ep.toFixed(2);
+  renderQTable();
+  drawRwdChart();
+}
+
+function renderQTable() {
+  const qt=el('qTab'); qt.innerHTML='';
+  BUCKETS.forEach(b=>{
+    const q=agt.Q[b.l], bi=q[0]>=q[1]?0:1;
+    const d=document.createElement('div'); d.className='qr';
+    d.innerHTML=
+      '<span class="qs">'+b.l+'</span>'+
+      '<span class="qval '+(bi===0?'best':'bad')+'">H: '+q[0].toFixed(3)+'</span>'+
+      '<span class="qval '+(bi===1?'best':'bad')+'">C: '+q[1].toFixed(3)+'</span>'+
+      '<span class="abadge '+(bi===0?'hold':'cash')+'">'+(bi===0?'hold':'cash out')+'</span>';
+    qt.appendChild(d);
+  });
+}
+
+/* Reward chart (manual canvas — no lib needed) */
+function drawRwdChart() {
+  const c=el('rwdC');
+  const W=c.parentElement.clientWidth-28||400, H=220;
+  c.width=W*devicePixelRatio; c.height=H*devicePixelRatio;
+  c.style.width=W+'px'; c.style.height=H+'px';
+  const cx=c.getContext('2d');
+  cx.scale(devicePixelRatio,devicePixelRatio);
+  cx.clearRect(0,0,W,H);
+
+  const data=agt.rwHist;
+  if(data.length<2){
+    cx.fillStyle='#4a5068'; cx.font='12px "Space Mono"';
+    cx.fillText('Enable agent to see reward curve…',20,H/2);
+    return;
+  }
+
+  const stride=Math.max(1,Math.floor(data.length/80));
+  const d2=data.filter((_,i)=>i%stride===0);
+  const mn=Math.min(...d2,0), mx2=Math.max(...d2,0);
+  const range=mx2-mn||1;
+  const pad={t:20,b:28,l:46,r:16};
+  const px=i=>pad.l+(i/(d2.length-1))*(W-pad.l-pad.r);
+  const py=v=>pad.t+((mx2-v)/range)*(H-pad.t-pad.b);
+
+  // zero line
+  const zy=py(0);
+  cx.strokeStyle='rgba(255,255,255,0.1)'; cx.lineWidth=1; cx.setLineDash([4,4]);
+  cx.beginPath(); cx.moveTo(pad.l,zy); cx.lineTo(W-pad.r,zy); cx.stroke(); cx.setLineDash([]);
+
+  // grid
+  cx.strokeStyle='rgba(255,255,255,0.04)'; cx.lineWidth=1;
+  for(let i=0;i<4;i++){const y=pad.t+(i/3)*(H-pad.t-pad.b);cx.beginPath();cx.moveTo(pad.l,y);cx.lineTo(W-pad.r,y);cx.stroke();}
+
+  // axis labels
+  cx.fillStyle='rgba(255,255,255,0.35)'; cx.font='10px "Space Mono"'; cx.textAlign='right';
+  cx.fillText('$'+mx2.toFixed(0),pad.l-4,pad.t+4);
+  cx.fillText('$'+mn.toFixed(0),pad.l-4,H-pad.b+4);
+  cx.fillText('$0',pad.l-4,zy+4);
+
+  // fill
+  cx.beginPath();
+  d2.forEach((v,i)=>{ if(i===0) cx.moveTo(px(i),py(v)); else cx.lineTo(px(i),py(v)); });
+  cx.lineTo(px(d2.length-1),zy); cx.lineTo(px(0),zy);
+  cx.closePath();
+  cx.fillStyle='rgba(0,229,160,0.08)'; cx.fill();
+
+  // line
+  cx.beginPath();
+  d2.forEach((v,i)=>{ if(i===0) cx.moveTo(px(i),py(v)); else cx.lineTo(px(i),py(v)); });
+  cx.strokeStyle='#00e5a0'; cx.lineWidth=2; cx.lineJoin='round'; cx.stroke();
+
+  // episode count
+  cx.fillStyle='rgba(255,255,255,0.25)'; cx.textAlign='left';
+  cx.fillText('Episodes: '+agt.episodes,pad.l,H-6);
+}
+
+function sP(k,v) {
+  const n=parseFloat(v);
+  if(k==='lr'){agt.lr=n;el('lrD').textContent=n.toFixed(2);}
+  if(k==='gm'){agt.gm=n;el('gmD').textContent=n.toFixed(2);}
+  if(k==='ep'){agt.ep=n;el('epD').textContent=n.toFixed(2);}
+  if(k==='ab'){agt.betAmt=parseInt(v);el('abD').textContent=v;}
+}
+function toggleAgt(){
+  agt.on=!agt.on;
+  el('agTgl').classList.toggle('on',agt.on);
+  toast(agt.on?'Agent enabled — will auto-play each round':'Agent paused',agt.on?'green':'red');
+}
+function resetAgt(){
+  BUCKETS.forEach(b=>{agt.Q[b.l]=[0,0];});
+  Object.assign(agt,{episodes:0,wins:0,totalR:0,cashHist:[],rwHist:[],
+    hasBet:false,done:false,cashMult:null,ls:null,la:null});
+  el('agLog').innerHTML='<div class="le" style="color:var(--t3)">Agent reset.</div>';
+  renderAgent();
+  toast('Agent reset — Q-table cleared','green');
+}
+
+/* ───────────────────────────────────────
+   TOAST
+─────────────────────────────────────── */
+let _toastT;
+function toast(msg,type) {
+  const t=el('toast');
+  t.textContent=msg;
+  t.style.background=type==='green'?'#00e5a0':type==='red'?'#ff4560':'#f5a623';
+  t.style.color=type==='green'?'#000':'#fff';
+  t.classList.add('show');
+  clearTimeout(_toastT);
+  _toastT=setTimeout(()=>t.classList.remove('show'),2500);
+}
+
+/* ───────────────────────────────────────
+   UTILS
+─────────────────────────────────────── */
+const el=id=>document.getElementById(id);
+function set(id,txt){el(id).textContent=txt;}
+function dn(id,cls){const e=el(id);e.className=e.className.replace(/\b(wait|go|crash)\b/g,'').trim()+' '+cls;}
+
+/* ───────────────────────────────────────
+   BOOT
+─────────────────────────────────────── */
+window.addEventListener('load',()=>{
+  setTimeout(()=>{ resizeGc(); startRound(); },100);
+});
+</script>
+</body>
+</html>
